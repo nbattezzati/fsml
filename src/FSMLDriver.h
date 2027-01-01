@@ -126,6 +126,12 @@ public:
 	inline void ErrorCode(const std::string & errorCode) { errorCode_ = errorCode; }
 	inline std::string ErrorCode() const { return errorCode_; }
 
+	// An inner block's exit can itself retry the enclosing block.
+	inline void ExitCounter(const std::string & name) { exitCounter_ = name; }
+	inline const std::string & ExitCounter() const { return exitCounter_; }
+	inline void RetryCounter(const std::string & name) { retryCounter_ = name; }
+	inline const std::string & RetryCounter() const { return retryCounter_; }
+
 	inline virtual std::string ConditionStr() const { return condition_; }
 
 	virtual bool CheckCondition();
@@ -140,6 +146,8 @@ protected:
 	std::string timer_;
 	std::string endState_;
 	std::string errorCode_;
+	std::string exitCounter_;
+	std::string retryCounter_;
 	FSMLDriver & driver_;
 };
 
@@ -167,7 +175,7 @@ public:
 	bool AddType(state_type_t type);
 	bool HasType(state_type_t type);
 	bool AddOutput(const std::string & output, const std::string & out_code);
-	bool SetEndStateForRetryTrans(FSMState * s);
+	bool SetEndStateForRetryTrans(FSMState * s, const std::string & counter);
 
 	inline std::string ToString() { return std::string(
 		"S<" + name_ + ">" + 
@@ -260,6 +268,7 @@ public:
 	parse_result_t PopUntil();
 	inline FSMUntil * CurUntil() { return until_stack_.top(); }
 	inline std::vector<FSMState *> & UntilFirstStates() { return until_first_states_; }
+	inline const std::vector<std::string> & UntilCounters() const { return until_counters_; }
 	inline bool IsUntilFirstState(const std::string & state) { for(auto & s : until_first_states_) { if(s->Name() == state) return true; } return false; }
 
 	bool BuildGraph();
@@ -321,6 +330,7 @@ private:
 	std::map<std::string, unsigned int> error_map_;
 	
 	std::vector<FSMState *> until_first_states_;
+	std::vector<std::string> until_counters_;
 	std::stack<FSMUntil *> until_stack_;
 
 	const std::string kDefaultOutputDOTFile_ = "fsm.dot";

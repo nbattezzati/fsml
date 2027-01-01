@@ -208,8 +208,8 @@ static @PREFIX_@state_t __next_state;
 	}
 
 	// retry counters (if any)
-	for (const auto & s : fsml_.UntilFirstStates()) {
-		ret_str += "static unsigned int __retries_" + s->Name() + ";\n";
+	for (const auto & counter : fsml_.UntilCounters()) {
+		ret_str += "static unsigned int __retries_" + counter + ";\n";
 	}
 
 	// public function declarations
@@ -578,10 +578,10 @@ void @PREFIX@__reset(void)
 	}
 
 	// retry variables (if any)
-	if (fsml_.UntilFirstStates().size() > 0) {
+	if (fsml_.UntilCounters().size() > 0) {
 		ret_str += "   // init retry variables\n";
-		for (const auto & s : fsml_.UntilFirstStates()) {
-			ret_str += "   __retries_" + s->Name() + " = 0;\n";
+		for (const auto & counter : fsml_.UntilCounters()) {
+			ret_str += "   __retries_" + counter + " = 0;\n";
 		}
 	}
 
@@ -616,10 +616,15 @@ std::string FSML2CCompiler::Translate_ExecFunction()
 		}
 
 		bool first_trans_done = false;
-		// retry transition (if any)
-		for (const auto & t : s->Transitions()) {
-			if (t->Type() == TransType_ExitUntil) {
-				ret_str += TranslateTransition(*s, *t);
+		// Inner blocks close first. Test the enclosing limits first and
+		// take at most one exit or normal transition in this step.
+		const auto & transitions = s->Transitions();
+		for (auto it = transitions.rbegin(); it != transitions.rend(); ++it) {
+			if ((*it)->Type() == TransType_ExitUntil) {
+				if (first_trans_done) {
+					ret_str += "         else ";
+				}
+				ret_str += TranslateTransition(**it);
 				first_trans_done = true;
 			}
 		}
@@ -630,7 +635,7 @@ std::string FSML2CCompiler::Translate_ExecFunction()
 				if (first_trans_done == true) {
 					ret_str += "         else ";
 				}
-				ret_str += TranslateTransition(*s, *t);
+				ret_str += TranslateTransition(*t);
 				first_trans_done = true;
 			}
 		}
@@ -730,7 +735,7 @@ unsigned int @PREFIX@__is_in_final_state(void)
 
 
 
-std::string FSML2CCompiler::TranslateTransition(FSMState & starting_state, FSMTransition & t)
+std::string FSML2CCompiler::TranslateTransition(FSMTransition & t)
 {
 	std::string ret_str;
 
@@ -745,8 +750,8 @@ std::string FSML2CCompiler::TranslateTransition(FSMState & starting_state, FSMTr
 		break;
 
 		case TransType_ExitUntil:
-			ret_str += "         if (__retries_" + starting_state.Name() + " >= " + t.Condition() + ") {\n";
-			ret_str += "            __retries_" + starting_state.Name() + " = 0;\n";
+			ret_str += "         if (__retries_" + t.ExitCounter() + " >= " + t.Condition() + ") {\n";
+			ret_str += "            __retries_" + t.ExitCounter() + " = 0;\n";
 		break;
 
 		default:
@@ -766,7 +771,7 @@ std::string FSML2CCompiler::TranslateTransition(FSMState & starting_state, FSMTr
 
 		case TransActuator_RETRY:
 			ret_str += "            __next_state = @PREFIX@State__" + t.EndState() + ";\n";
-			ret_str += "            __retries_" + t.EndState() + "++;\n";
+			ret_str += "            __retries_" + t.RetryCounter() + "++;\n";
 		break;
 
 		case TransActuator_ERR:

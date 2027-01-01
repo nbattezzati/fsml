@@ -83,11 +83,13 @@ bool FSMState::AddOutput(const std::string & output, const std::string & out_cod
 	return false;
 }
 
-bool FSMState::SetEndStateForRetryTrans(FSMState * s)
+bool FSMState::SetEndStateForRetryTrans(FSMState * s, const std::string & counter)
 {
 	bool retry_exists = false;
 	for(FSMTransition * t : transitions_) {
-		if (t->Actuator() == TransActuator_RETRY) {
+		// Retries in a nested block already have their destination.
+		if (t->Actuator() == TransActuator_RETRY && t->EndState().empty()) {
+			t->RetryCounter(counter);
 			t->EndState(s->Name());
 			retry_exists = true;
 		}
@@ -369,15 +371,27 @@ parse_result_t FSMLDriver::PopUntil()
 {
 	parse_result_t res = ParseResult_OK;
 
-	/* TODO: create transitions due to this FSMUntil and destroy this FSMUntil after */ 
 	FSMUntil * u = until_stack_.top();
+	until_stack_.pop();
 
-	// add retry transition to all internal states
-	std::vector<FSMState *> & untilStates = u->States();
-	FSMState * firstS = untilStates[0];
+	// A nested block occupies its position in the parent's state list.
+	// The grammar requires at least one state or nested block.
+	FSMState * firstS = u->States().front();
+	if (!until_stack_.empty()) {
+		CurUntil()->AddState(firstS);
+	}
+
+	// Two blocks can start at the same state but have independent limits.
+	std::string counter = firstS->Name();
+	if (IsUntilFirstState(counter)) {
+		counter = std::to_string(until_first_states_.size()) + "_" + counter;
+	}
+	until_counters_.push_back(counter);
+	u->ExitTransition()->ExitCounter(counter);
+
 	bool retry_actuator_exists = false;
-	for (int i=0; i<untilStates.size(); ++i) {
-		if (untilStates[i]->SetEndStateForRetryTrans(firstS) == true) {
+	for (auto * state : u->States()) {
+		if (state->SetEndStateForRetryTrans(firstS, counter)) {
 			retry_actuator_exists = true;
 		}
 	}
@@ -392,8 +406,7 @@ parse_result_t FSMLDriver::PopUntil()
 	// add first state to the until_first_states
 	until_first_states_.push_back(firstS);
 
-	// delete the current Until scope
-	until_stack_.pop();	
+	delete u;
 
 	return res;
 }

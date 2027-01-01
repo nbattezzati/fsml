@@ -68,7 +68,7 @@ private:
 	std::string Translate_ResetFunction();
 	std::string Translate_ExecFunction();
 	std::string Translate_IsInFinalStateFunction();
-	std::string TranslateTransition(FSMState & starting_state, FSMTransition & t);
+	std::string TranslateTransition(FSMTransition & t);
 
 	const std::string kStaticCKeyword_ = "static";
 	const std::string kFsmTimerCType_ = "fsm_timer_t";
