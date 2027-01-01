@@ -29,6 +29,10 @@ examples:
 
 all: fsmlc examples
 
+.PHONY: test
+test: fsmlc
+	sh test/nested-until.sh
+
 
 # cleaning
 clean:
